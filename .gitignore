@@ -1,3 +1,5 @@
-target/
 config.properties
+target/
+build/
+.idea/
 .vscode/
