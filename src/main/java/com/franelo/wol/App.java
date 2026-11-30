@@ -1,51 +1,73 @@
 package com.franelo.wol;
 
-import java.io.FileInputStream;
-import java.io.IOException;
-import java.util.Properties;
-
 import io.javalin.Javalin;
+import io.javalin.http.Context;
+import java.nio.file.Path;
 
 public class App {
-    public static void main(String[] args) {
-        Config configData;
-        try {
-            configData = loadConfig("config.properties");
-        } catch (Exception e) {
-            System.err.println("Config error: " + e.getMessage());
-            return;
-        }
+    public static void main(String[] args) throws Exception {
+        Config config = new Config(Path.of("config.properties"));
 
-        Javalin.create(config -> {
-            config.routes.post("/wake", ctx -> {
-                try {
-                    WolSender.send(configData.mac, configData.broadcast);
-                    ctx.status(200);
-                    ctx.result("WOL packet sent");
-                } catch (Exception e) {
-                    ctx.status(500);
-                    ctx.result("Error sending WOL: " + e.getMessage());
+        Javalin app = Javalin.create(javalinConfig -> {
+            javalinConfig.routes.get("/", ctx -> ctx.redirect("/panel"));
+
+            javalinConfig.routes.get("/login", ctx -> ctx.html(
+                    "<h3>Login</h3>"
+                            + "<form method='post' action='/login'>"
+                            + "<input type='text' name='user' placeholder='Usuario' required><br><br>"
+                            + "<input type='password' name='pass' placeholder='Contrasena' required><br><br>"
+                            + "<button type='submit'>Entrar</button>"
+                            + "</form>"));
+
+            javalinConfig.routes.post("/login", ctx -> {
+                String user = ctx.formParam("user");
+                String pass = ctx.formParam("pass");
+
+                if (config.user.equals(user) && config.pass.equals(pass)) {
+                    ctx.sessionAttribute("logged", true);
+                    ctx.redirect("/panel");
+                } else {
+                    ctx.redirect("/login");
                 }
             });
-        }).start(configData.port);
+
+            javalinConfig.routes.get("/panel", ctx -> {
+                if (!isLogged(ctx)) {
+                    ctx.redirect("/login");
+                    return;
+                }
+                ctx.html(
+                        "<h3>Panel WoL</h3>"
+                                + "<button onclick='wake()'>Encender PC</button>"
+                                + "<p id='msg'></p>"
+                                + "<script>"
+                                + "async function wake() {"
+                                + "  const msg = document.getElementById('msg');"
+                                + "  msg.textContent = 'Enviando...';"
+                                + "  const res = await fetch('/wake', { method: 'POST' });"
+                                + "  msg.textContent = await res.text();"
+                                + "}"
+                                + "</script>");
+            });
+
+            javalinConfig.routes.post("/wake", ctx -> {
+                if (!isLogged(ctx)) {
+                    ctx.status(401).result("No autorizado");
+                    return;
+                }
+                try {
+                    WolSender.send(config.mac, config.broadcast);
+                    ctx.status(200).result("Magic packet enviado");
+                } catch (Exception e) {
+                    ctx.status(500).result("Error: " + e.getMessage());
+                }
+            });
+        });
+
+        app.start(config.port);
     }
 
-    private static Config loadConfig(String filePath) throws IOException {
-        Properties props = new Properties();
-        try (FileInputStream fis = new FileInputStream(filePath)) {
-            props.load(fis);
-        }
-
-        String mac = props.getProperty("mac");
-        String broadcast = props.getProperty("broadcast");
-        String portStr = props.getProperty("port");
-
-        if (mac == null || mac.isBlank() || broadcast == null || broadcast.isBlank() || portStr == null
-                || portStr.isBlank()) {
-            throw new IllegalArgumentException("Missing required properties: mac, broadcast, port");
-        }
-
-        int port = Integer.parseInt(portStr.trim());
-        return new Config(mac.trim(), broadcast.trim(), port);
+    private static boolean isLogged(Context ctx) {
+        return Boolean.TRUE.equals(ctx.sessionAttribute("logged"));
     }
 }
