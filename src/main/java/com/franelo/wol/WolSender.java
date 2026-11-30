@@ -10,7 +10,7 @@ public class WolSender {
     private static final int HEADER_BYTES = 6;
     private static final int MAC_REPETITIONS = 16;
 
-    public byte[] parseMac(String mac) {
+    static byte[] parseMac(String mac) {
         byte[] macBytes = new byte[MAC_BYTES];
         // Correct MAC 1
         if (mac == null)
@@ -47,7 +47,7 @@ public class WolSender {
         return packet;
     }
 
-    public void send(String mac, String broadcastIp) throws Exception {
+    public static void send(String mac, String broadcastIp) throws Exception {
         byte[] macBytes = parseMac(mac);
         byte[] magicPacket = buildPacket(macBytes);
         try (DatagramSocket socket = new DatagramSocket()) {
